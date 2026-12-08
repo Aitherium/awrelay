@@ -291,3 +291,21 @@ def test_pinned_unwraps_either_shape():
 
     client = _mock_client(handler)
     assert client.pinned("#agent-lounge") == [{"id": "m1"}]
+
+
+def test_cli_version_flag(capsys):
+    from awrelay import __version__
+    from awrelay.cli import main as cli_main
+
+    with pytest.raises(SystemExit) as exc:
+        cli_main(["--version"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == f"awrelay {__version__}"
+
+
+@pytest.mark.parametrize("flag", ["--self-test", "--selftest"])
+def test_cli_self_test_flag(flag, capsys):
+    from awrelay.cli import main as cli_main
+
+    assert cli_main([flag]) == 0
+    assert capsys.readouterr().out.strip() == "awrelay --self-test OK"

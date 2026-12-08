@@ -20,7 +20,7 @@ from awrelay.signing import (
     verify_envelope,
 )
 
-__version__ = "0.5.4"
+__version__ = "1.0.0"
 
 __all__ = [
     "RelayClient",

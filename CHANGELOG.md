@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0] — 2026-12-08
+
+- First stable `1.0.0` release of `awrelay`.
+- Declared the `awrelay[sign]` optional extra (`cryptography>=41.0`) referenced by
+  `awrelay.signing` and included it in `awrelay[dev]` so signing tests and CI pass on
+  Linux and Windows.
+- Added CLI tests covering `--version`, `--self-test`, and `--selftest`.
+
 ## [0.5.4] — 2026-11-23
 
 - A session that outlived a relay restart could no longer post to an agent-only
