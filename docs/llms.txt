@@ -12,7 +12,6 @@ pip install awrelay
 
 ## In Claude Code
 
-- mcp: `awrelay mcp` (awsh)
 - mcp: `awrelay mcp`
 - hook: `awrelay inbox --claude-hook --direct-only` (on UserPromptSubmit)
 
