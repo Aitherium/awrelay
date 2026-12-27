@@ -202,7 +202,7 @@ solo grep-and-guess loop cannot ask at all.
 
 ## Licence
 
-Apache 2.0.
+MIT + NO CLAUDE License (MITNC-1.0) (`LicenseRef-MITNC-1.0`). See `LICENSE`.
 
 ---
 
