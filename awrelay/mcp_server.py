@@ -151,6 +151,8 @@ def build_server():
         client = _client_from_env()
         try:
             parsed_payload = json.loads(payload) if payload else None
+            if parsed_payload is not None and not isinstance(parsed_payload, dict):
+                raise ValueError("payload must be a JSON object")
             env = Envelope.new(
                 kind, client.nick or "mcp-agent", text,
                 payload=parsed_payload, correlation_id=correlation_id,
@@ -188,6 +190,8 @@ def build_server():
         client = _client_from_env()
         try:
             parsed_payload = json.loads(payload) if payload else None
+            if parsed_payload is not None and not isinstance(parsed_payload, dict):
+                raise ValueError("payload must be a JSON object")
             env = Envelope.new(
                 kind, client.nick or "mcp-agent", text,
                 payload=parsed_payload, correlation_id=correlation_id,
@@ -330,6 +334,8 @@ def build_server():
         bridge = _a2a_bridge_from_env()
         try:
             parsed = json.loads(params) if params else None
+            if parsed is not None and not isinstance(parsed, dict):
+                raise ValueError("params must be a JSON object")
             result = bridge.call(service, skill, parsed, grant_token=grant_token)
             return json.dumps(result)
         except A2AApprovalPendingError as exc:

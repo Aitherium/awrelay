@@ -70,12 +70,14 @@ def enqueue(me: str, channel: str, envelope: Envelope, *, agent: bool = True,
             outbox_dir: Optional[Path] = None, now: Optional[float] = None) -> bool:
     """Append one send to the queue. False when the disk refused -- the caller must say
     so, because the symptom is a message that was neither sent nor kept."""
-    row = {
+    row: dict[str, Any] = {
         "queued_at": now or time.time(), "channel": channel, "agent": agent,
         "kind": envelope.kind.value, "sender": envelope.sender, "text": envelope.text,
         "payload": envelope.payload or {}, "correlation_id": envelope.correlation_id,
         "sent_at": envelope.sent_at,
     }
+    if isinstance(envelope.sig, dict) and envelope.sig:
+        row["sig"] = envelope.sig
     path = _path(me, outbox_dir)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,12 +135,14 @@ def _read_rows(path: Path) -> list[dict[str, Any]]:
 def _rebuild(row: dict[str, Any]) -> Envelope:
     env = Envelope.new(row["kind"], row.get("sender") or "", row["text"],
                        payload=row.get("payload") or {})
-    # Keep the ORIGINAL stamps: a reader must see when it was said, not when the
-    # relay came back, and an ACK must still pair with the request it answers.
+    # Keep the ORIGINAL stamps and signature: a reader must see when it was said,
+    # an ACK must still pair with its request, and a signed envelope must stay signed.
     if row.get("correlation_id"):
         env.correlation_id = row["correlation_id"]
     if row.get("sent_at"):
         env.sent_at = row["sent_at"]
+    if isinstance(row.get("sig"), dict) and row["sig"]:
+        env.sig = row["sig"]
     return env
 
 

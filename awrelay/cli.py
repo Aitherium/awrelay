@@ -135,20 +135,52 @@ def _session_bearer() -> str | None:
 EXIT_NOT_DELIVERED = 75
 
 
+def _close_client(client: object) -> None:
+    close = getattr(client, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _cmd_send(args: argparse.Namespace) -> int:
-    client = _client_from_args(args)
-    payload = json.loads(args.payload) if args.payload else {}
+    if not (args.text or "").strip():
+        print("awrelay: text is empty", file=sys.stderr)
+        return 2
+    if args.payload:
+        try:
+            payload = json.loads(args.payload)
+        except json.JSONDecodeError as exc:
+            print(f"awrelay: --payload is not valid JSON: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(payload, dict):
+            print("awrelay: --payload must be a JSON object", file=sys.stderr)
+            return 2
+    else:
+        payload = {}
     if args.to:
         payload = dict(payload, to=[t.strip() for t in args.to if t.strip()])
+
+    sign = bool(getattr(args, "sign", False))
+    key_path = getattr(args, "key_path", None) or None
+    client = _client_from_args(args)
+    env: Envelope | None = None
     try:
         try:
             env = Envelope.new(args.kind, client.nick or "", args.text, payload=payload)
-            result = client.send(args.channel, env)
+            if sign:
+                result = client.send(args.channel, env, sign=True, key_path=key_path)
+            else:
+                result = client.send(args.channel, env)
         except RelayError as exc:
             if not _retry_without_alias(client, exc):
                 raise
             env = Envelope.new(args.kind, client.nick or "", args.text, payload=payload)
-            result = client.send(args.channel, env)
+            if sign:
+                result = client.send(args.channel, env, sign=True, key_path=key_path)
+            else:
+                result = client.send(args.channel, env)
     except RelayError as exc:
         print(f"awrelay: {exc}", file=sys.stderr)
         return 1
@@ -167,14 +199,23 @@ def _cmd_send(args: argparse.Namespace) -> int:
             return EXIT_NOT_DELIVERED
         from awrelay import outbox
 
-        env = Envelope.new(args.kind, client.nick or "", args.text, payload=payload)
-        if outbox.enqueue(client.nick or "", args.channel, env):
+        queued_env = env if env is not None else Envelope.new(
+            args.kind, client.nick or "", args.text, payload=payload
+        )
+        if outbox.enqueue(client.nick or "", args.channel, queued_env):
             print(f"awrelay: the relay did not answer ({type(exc).__name__}); QUEUED for "
                   f"{args.channel} -- flushes at the next prompt or tool call", file=sys.stderr)
             return 0
         print(f"awrelay: the relay did not answer ({type(exc).__name__}) and the outbox could "
               f"not be written -- this message is LOST", file=sys.stderr)
         return 1
+    except Exception as exc:  # noqa: BLE001 - SigningError when --sign has no key/cryptography
+        if sign:
+            print(f"awrelay: signing failed: {exc}", file=sys.stderr)
+            return 2
+        raise
+    finally:
+        _close_client(client)
     if args.json:
         print(json.dumps(result))
     else:
@@ -883,6 +924,23 @@ def _cmd_pins(args: argparse.Namespace) -> int:
 
 
 
+def _cmd_signing_keygen(args: argparse.Namespace) -> int:
+    from awrelay.signing import SigningError, generate_key_pair, public_key_hex
+
+    try:
+        key_path = generate_key_pair(args.path, overwrite=args.overwrite)
+        pub_hex = public_key_hex(path=key_path)
+    except SigningError as exc:
+        print(f"awrelay: {exc}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({"key_path": str(key_path), "public_key": pub_hex}))
+    else:
+        print(f"key: {key_path}")
+        print(f"public_key: {pub_hex}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     from . import __version__
 
@@ -914,7 +972,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_send.add_argument("--no-queue", action="store_true",
                          help="when the relay does not answer, exit 75 instead of queueing "
                               "the message and exiting 0 (for pagers, which retry themselves)")
+    p_send.add_argument("--sign", action="store_true",
+                         help="sign the envelope with this node's Ed25519 key (awrelay[sign])")
+    p_send.add_argument("--key-path", default="",
+                         help="Ed25519 private key path (default: AWRELAY_KEY_PATH or ~/.aither/awrelay/signing.key)")
     p_send.set_defaults(func=_cmd_send)
+
+    p_keygen = sub.add_parser(
+        "signing-keygen",
+        help="generate an Ed25519 keypair for signed envelopes (~/.aither/awrelay/signing.key)",
+    )
+    p_keygen.add_argument("--path", default=None, help="output key file path")
+    p_keygen.add_argument("--overwrite", action="store_true",
+                          help="replace an existing key (invalidates prior signatures)")
+    p_keygen.set_defaults(func=_cmd_signing_keygen)
 
     p_call = sub.add_parser(
         "call", help="send a request to a nick and wait for the reply carrying its "
