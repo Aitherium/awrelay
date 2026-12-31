@@ -182,20 +182,23 @@ class Envelope:
             data = json.loads(match.group("body"))
         except json.JSONDecodeError:
             return None
+        if not isinstance(data, dict):
+            return None
         try:
             kind = Kind(data["kind"])
-        except (KeyError, ValueError):
+        except (KeyError, ValueError, TypeError):
             return None
         text = content[: match.start()].strip()
         # Strip the bracketed kind prefix to_relay_content added, so a
         # round-trip through to_relay_content/from_relay_content is exact.
         text = re.sub(r"^\[(finding|alert|request|steer|ack)\]\s*", "", text)
+        raw_payload = data.get("payload")
         raw_sig = data.get("sig")
         return cls(
             kind=kind,
-            sender=data.get("sender", ""),
+            sender=str(data.get("sender") or ""),
             text=text,
-            payload=data.get("payload") or {},
+            payload=raw_payload if isinstance(raw_payload, dict) else {},
             correlation_id=data.get("correlation_id"),
             sent_at=data.get("sent_at"),
             sig=raw_sig if isinstance(raw_sig, dict) else None,

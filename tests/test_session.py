@@ -7,6 +7,7 @@ would be proving the uninteresting half.
 from __future__ import annotations
 
 import pytest
+
 from awrelay.session import (
     current_session_id,
     is_session_alias,

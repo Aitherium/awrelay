@@ -28,6 +28,9 @@ dev = ["pytest>=7.0", "pytest-asyncio>=0.21.0"]
 # other despite `mcp>=1.0` letting pip resolve 2.0 anyway.
 mcp = ["mcp>=2.0"]
 
+# `awrelay signing-keygen` / `awrelay send --sign` — Ed25519 envelope signatures.
+sign = ["cryptography>=41.0"]
+
 [project.scripts]
 awrelay = "awrelay.cli:main"
 

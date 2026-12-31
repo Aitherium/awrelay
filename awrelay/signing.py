@@ -43,6 +43,7 @@ No default key, no fallback, no "unsigned but returns True". A missing
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import warnings
@@ -132,7 +133,12 @@ def generate_key_pair(path: Optional[str | os.PathLike[str]] = None,
         format=serialization.PrivateFormat.PKCS8,
         encryption_algorithm=serialization.NoEncryption(),
     )
-    target.write_bytes(pem)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if overwrite else os.O_EXCL)
+    fd = os.open(str(target), flags, 0o600)
+    try:
+        os.write(fd, pem)
+    finally:
+        os.close(fd)
     try:
         os.chmod(target, 0o600)
     except OSError as exc:
@@ -279,7 +285,9 @@ def verify_envelope(envelope: Envelope, *,
         return result
 
     if expect_key is not None:
-        result["key_trusted"] = (public_key == str(expect_key).strip().lower())
+        result["key_trusted"] = hmac.compare_digest(
+            public_key, str(expect_key).strip().lower()
+        )
 
     result["ok"] = bool(result["signature_ok"] and result["key_trusted"] is not False)
     if not result["ok"]:
